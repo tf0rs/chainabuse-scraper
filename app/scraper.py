@@ -1,11 +1,11 @@
 import os
 
 import requests
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from models import Base, ScamReport, ScraperOffset
+from models import Base, ScamReport, ScamReportAddress, ScraperOffset
 
 DATABASE_URL = os.environ["DATABASE_URL"]
 
@@ -55,6 +55,10 @@ def fetch_page(after=None):
 
 def main():
     engine = create_engine(DATABASE_URL)
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE IF EXISTS scam_reports DROP COLUMN IF EXISTS reported_domain"))
+        conn.execute(text("ALTER TABLE IF EXISTS scam_reports DROP COLUMN IF EXISTS reported_address"))
+        conn.execute(text("ALTER TABLE IF EXISTS scam_reports DROP COLUMN IF EXISTS chain"))
     Base.metadata.create_all(engine)
 
     with Session(engine) as session:
@@ -83,21 +87,32 @@ def main():
                     break
 
                 total_fetched += 1
-                addr = node["addresses"][0] if node["addresses"] else {}
                 stmt = (
                     insert(ScamReport)
                     .values(
                         id=node["id"],
                         description=node["description"],
                         reported_at=node["createdAt"],
-                        reported_domain=addr.get("domain"),
-                        reported_address=addr.get("address"),
-                        chain=addr.get("chain"),
                     )
                     .on_conflict_do_nothing(index_elements=["id"])
                 )
                 result = session.execute(stmt)
                 total_inserted += result.rowcount
+
+                for addr in node["addresses"]:
+                    addr_stmt = (
+                        insert(ScamReportAddress)
+                        .values(
+                            report_id=node["id"],
+                            address=addr.get("address") or "",
+                            domain=addr.get("domain") or "",
+                            chain=addr.get("chain") or "",
+                        )
+                        .on_conflict_do_nothing(
+                            index_elements=["report_id", "address", "domain", "chain"]
+                        )
+                    )
+                    session.execute(addr_stmt)
 
             if caught_up or not page_info["hasNextPage"]:
                 break

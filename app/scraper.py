@@ -70,7 +70,8 @@ def main():
         cursor = None
         newest_id = None
         total_fetched = 0
-        total_inserted = 0
+        total_reports_inserted = 0
+        total_addresses_inserted = 0
 
         for _ in range(MAX_PAGES):
             edges, page_info = fetch_page(after=cursor)
@@ -111,7 +112,7 @@ def main():
             if report_rows:
                 stmt = insert(ScamReport).values(report_rows).on_conflict_do_nothing(index_elements=["id"])
                 result = session.execute(stmt)
-                total_inserted += result.rowcount
+                total_reports_inserted += result.rowcount
 
             if address_rows:
                 addr_stmt = (
@@ -119,7 +120,8 @@ def main():
                     .values(address_rows)
                     .on_conflict_do_nothing(index_elements=["report_id", "address", "domain", "chain"])
                 )
-                session.execute(addr_stmt)
+                result = session.execute(addr_stmt)
+                total_addresses_inserted += result.rowcount
 
             if caught_up or not page_info["hasNextPage"]:
                 break
@@ -138,7 +140,11 @@ def main():
 
         session.commit()
 
-    print(f"fetched {total_fetched}, inserted {total_inserted} new")
+    print(
+        f"fetched {total_fetched} reports, "
+        f"inserted {total_reports_inserted} new reports, "
+        f"{total_addresses_inserted} new addresses"
+    )
 
 
 if __name__ == "__main__":

@@ -1,17 +1,17 @@
 import os
-from datetime import datetime
 
 import requests
-from sqlalchemy import create_engine, func, select
+from sqlalchemy import create_engine, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from models import Base, ScamReport
+from models import Base, ScamReport, ScraperOffset
 
 DATABASE_URL = os.environ["DATABASE_URL"]
 
+SCRAPER_NAME = "chainabuse"
 PAGE_SIZE = 50  # server-enforced cap regardless of requested "first"
-MAX_PAGES = 20  # safety cap: bounds first-ever run (empty table) to 1000 rows
+MAX_PAGES = 20  # safety cap: bounds first-ever run (empty offset) to 1000 rows
 
 QUERY = """
 query GetReports($first: Float, $after: String) {
@@ -53,18 +53,17 @@ def fetch_page(after=None):
     return reports["edges"], reports["pageInfo"]
 
 
-def parse_created_at(value):
-    return datetime.fromisoformat(value.replace("Z", "+00:00"))
-
-
 def main():
     engine = create_engine(DATABASE_URL)
     Base.metadata.create_all(engine)
 
     with Session(engine) as session:
-        last_seen = session.execute(select(func.max(ScamReport.reported_at))).scalar()
+        last_report_id = session.execute(
+            select(ScraperOffset.last_report_id).where(ScraperOffset.scraper_name == SCRAPER_NAME)
+        ).scalar()
 
         cursor = None
+        newest_id = None
         total_fetched = 0
         total_inserted = 0
 
@@ -73,11 +72,13 @@ def main():
             if not edges:
                 break
 
+            if newest_id is None:
+                newest_id = edges[0]["node"]["id"]
+
             caught_up = False
             for edge in edges:
                 node = edge["node"]
-                created_at = parse_created_at(node["createdAt"])
-                if last_seen is not None and created_at <= last_seen:
+                if node["id"] == last_report_id:
                     caught_up = True
                     break
 
@@ -101,6 +102,17 @@ def main():
             if caught_up or not page_info["hasNextPage"]:
                 break
             cursor = page_info["endCursor"]
+
+        if newest_id is not None:
+            stmt = (
+                insert(ScraperOffset)
+                .values(scraper_name=SCRAPER_NAME, last_report_id=newest_id)
+                .on_conflict_do_update(
+                    index_elements=["scraper_name"],
+                    set_={"last_report_id": newest_id},
+                )
+            )
+            session.execute(stmt)
 
         session.commit()
 

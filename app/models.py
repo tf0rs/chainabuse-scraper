@@ -15,3 +15,11 @@ class ScamReport(Base):
     reported_address = Column(Text)
     chain = Column(Text)
     scraped_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class ScraperOffset(Base):
+    __tablename__ = "scraper_offsets"
+
+    scraper_name = Column(Text, primary_key=True)
+    last_report_id = Column(UUID(as_uuid=True))
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

@@ -81,39 +81,45 @@ def main():
                 newest_id = edges[0]["node"]["id"]
 
             caught_up = False
+            report_rows = []
+            address_rows = []
             for edge in edges:
                 node = edge["node"]
                 if node["id"] == last_report_id:
                     caught_up = True
                     break
 
-                total_fetched += 1
-                stmt = (
-                    insert(ScamReport)
-                    .values(
-                        id=node["id"],
-                        description=node["description"],
-                        reported_at=node["createdAt"],
-                    )
-                    .on_conflict_do_nothing(index_elements=["id"])
+                report_rows.append(
+                    {
+                        "id": node["id"],
+                        "description": node["description"],
+                        "reported_at": node["createdAt"],
+                    }
                 )
+                for addr in node["addresses"]:
+                    address_rows.append(
+                        {
+                            "report_id": node["id"],
+                            "address": addr.get("address") or "",
+                            "domain": addr.get("domain") or "",
+                            "chain": addr.get("chain") or "",
+                        }
+                    )
+
+            total_fetched += len(report_rows)
+
+            if report_rows:
+                stmt = insert(ScamReport).values(report_rows).on_conflict_do_nothing(index_elements=["id"])
                 result = session.execute(stmt)
                 total_inserted += result.rowcount
 
-                for addr in node["addresses"]:
-                    addr_stmt = (
-                        insert(ScamReportAddress)
-                        .values(
-                            report_id=node["id"],
-                            address=addr.get("address") or "",
-                            domain=addr.get("domain") or "",
-                            chain=addr.get("chain") or "",
-                        )
-                        .on_conflict_do_nothing(
-                            index_elements=["report_id", "address", "domain", "chain"]
-                        )
-                    )
-                    session.execute(addr_stmt)
+            if address_rows:
+                addr_stmt = (
+                    insert(ScamReportAddress)
+                    .values(address_rows)
+                    .on_conflict_do_nothing(index_elements=["report_id", "address", "domain", "chain"])
+                )
+                session.execute(addr_stmt)
 
             if caught_up or not page_info["hasNextPage"]:
                 break

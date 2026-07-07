@@ -72,6 +72,9 @@ def main():
             last_report_id = session.execute(
                 select(ScraperOffset.last_report_id).where(ScraperOffset.scraper_name == SCRAPER_NAME)
             ).scalar()
+            # column is UUID(as_uuid=True); node["id"] from the API is a plain string
+            if last_report_id is not None:
+                last_report_id = str(last_report_id)
 
         cursor = None
         newest_id = None

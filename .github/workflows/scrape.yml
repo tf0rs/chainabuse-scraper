@@ -19,4 +19,4 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python scraper.py
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL: ${{ secrets.CHAINABUSE_SCRAPER_DB }}

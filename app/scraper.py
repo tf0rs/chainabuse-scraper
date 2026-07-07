@@ -1,13 +1,14 @@
 import os
 
 import requests
-from sqlalchemy import create_engine, select, text
+from sqlalchemy import create_engine, delete, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from models import Base, ScamReport, ScamReportAddress, ScraperOffset
 
 DATABASE_URL = os.environ["DATABASE_URL"]
+RESET_OFFSET = os.environ.get("RESET_OFFSET", "").lower() == "true"
 
 SCRAPER_NAME = "chainabuse"
 PAGE_SIZE = 50  # server-enforced cap regardless of requested "first"
@@ -62,9 +63,13 @@ def main():
     Base.metadata.create_all(engine)
 
     with Session(engine) as session:
-        last_report_id = session.execute(
-            select(ScraperOffset.last_report_id).where(ScraperOffset.scraper_name == SCRAPER_NAME)
-        ).scalar()
+        if RESET_OFFSET:
+            session.execute(delete(ScraperOffset).where(ScraperOffset.scraper_name == SCRAPER_NAME))
+            last_report_id = None
+        else:
+            last_report_id = session.execute(
+                select(ScraperOffset.last_report_id).where(ScraperOffset.scraper_name == SCRAPER_NAME)
+            ).scalar()
 
         cursor = None
         newest_id = None

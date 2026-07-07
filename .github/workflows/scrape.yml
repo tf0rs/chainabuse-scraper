@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
+    inputs:
+      reset_offset:
+        description: "Reset stored offset and do a full backfill"
+        type: boolean
+        default: false
 
 jobs:
   scrape:
@@ -20,3 +25,4 @@ jobs:
       - run: python scraper.py
         env:
           DATABASE_URL: ${{ secrets.CHAINABUSE_SCRAPER_DB }}
+          RESET_OFFSET: ${{ github.event.inputs.reset_offset }}

@@ -9,6 +9,10 @@ on:
         description: "Reset stored offset and do a full backfill"
         type: boolean
         default: false
+      migrate:
+        description: "Drop and recreate scam_report_addresses (schema change)"
+        type: boolean
+        default: false
 
 jobs:
   scrape:
@@ -26,3 +30,4 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.CHAINABUSE_SCRAPER_DB }}
           RESET_OFFSET: ${{ github.event.inputs.reset_offset }}
+          MIGRATE: ${{ github.event.inputs.migrate }}

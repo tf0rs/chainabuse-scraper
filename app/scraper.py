@@ -1,14 +1,15 @@
 import os
 
 import requests
-from sqlalchemy import create_engine, delete, select
+from sqlalchemy import create_engine, delete, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from models import Base, ScamReport, ScamReportAddress, ScraperOffset
+from models import Base, ScamReport, ScamReportAddress, ScamReportDomain, ScraperOffset
 
 DATABASE_URL = os.environ["DATABASE_URL"]
 RESET_OFFSET = os.environ.get("RESET_OFFSET", "").lower() == "true"
+MIGRATE = os.environ.get("MIGRATE", "").lower() == "true"
 
 SCRAPER_NAME = "chainabuse"
 PAGE_SIZE = 50  # server-enforced cap regardless of requested "first"
@@ -56,6 +57,11 @@ def fetch_page(after=None):
 
 def main():
     engine = create_engine(DATABASE_URL)
+
+    if MIGRATE:
+        with engine.begin() as conn:
+            conn.execute(text("DROP TABLE IF EXISTS scam_report_addresses"))
+
     Base.metadata.create_all(engine)
 
     with Session(engine) as session:
@@ -72,6 +78,7 @@ def main():
         total_fetched = 0
         total_reports_inserted = 0
         total_addresses_inserted = 0
+        total_domains_inserted = 0
 
         for _ in range(MAX_PAGES):
             edges, page_info = fetch_page(after=cursor)
@@ -84,6 +91,7 @@ def main():
             caught_up = False
             report_rows = []
             address_rows = []
+            domain_rows = []
             for edge in edges:
                 node = edge["node"]
                 if node["id"] == last_report_id:
@@ -98,14 +106,16 @@ def main():
                     }
                 )
                 for addr in node["addresses"]:
-                    address_rows.append(
-                        {
-                            "report_id": node["id"],
-                            "address": addr.get("address") or "",
-                            "domain": addr.get("domain") or "",
-                            "chain": addr.get("chain") or "",
-                        }
-                    )
+                    if addr.get("address"):
+                        address_rows.append(
+                            {
+                                "report_id": node["id"],
+                                "address": addr["address"],
+                                "chain": addr.get("chain"),
+                            }
+                        )
+                    if addr.get("domain"):
+                        domain_rows.append({"report_id": node["id"], "domain": addr["domain"]})
 
             total_fetched += len(report_rows)
 
@@ -118,10 +128,19 @@ def main():
                 addr_stmt = (
                     insert(ScamReportAddress)
                     .values(address_rows)
-                    .on_conflict_do_nothing(index_elements=["report_id", "address", "domain", "chain"])
+                    .on_conflict_do_nothing(index_elements=["report_id", "address"])
                 )
                 result = session.execute(addr_stmt)
                 total_addresses_inserted += result.rowcount
+
+            if domain_rows:
+                domain_stmt = (
+                    insert(ScamReportDomain)
+                    .values(domain_rows)
+                    .on_conflict_do_nothing(index_elements=["report_id", "domain"])
+                )
+                result = session.execute(domain_stmt)
+                total_domains_inserted += result.rowcount
 
             if caught_up or not page_info["hasNextPage"]:
                 break
@@ -143,7 +162,8 @@ def main():
     print(
         f"fetched {total_fetched} reports, "
         f"inserted {total_reports_inserted} new reports, "
-        f"{total_addresses_inserted} new addresses"
+        f"{total_addresses_inserted} new addresses, "
+        f"{total_domains_inserted} new domains"
     )
 
 

@@ -1,7 +1,7 @@
 import os
 
 import requests
-from sqlalchemy import create_engine, delete, select, text
+from sqlalchemy import create_engine, delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -56,10 +56,6 @@ def fetch_page(after=None):
 
 def main():
     engine = create_engine(DATABASE_URL)
-    with engine.begin() as conn:
-        conn.execute(text("ALTER TABLE IF EXISTS scam_reports DROP COLUMN IF EXISTS reported_domain"))
-        conn.execute(text("ALTER TABLE IF EXISTS scam_reports DROP COLUMN IF EXISTS reported_address"))
-        conn.execute(text("ALTER TABLE IF EXISTS scam_reports DROP COLUMN IF EXISTS chain"))
     Base.metadata.create_all(engine)
 
     with Session(engine) as session:

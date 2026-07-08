@@ -1,6 +1,6 @@
 # chainabuse-scraper
 
-Scrapes new scam reports from [chainabuse.com](https://chainabuse.com/reports) every 5 minutes and stores them in Postgres. Runs entirely on GitHub Actions — no server to host.
+Scrapes new scam reports from [chainabuse.com](https://chainabuse.com/reports) on a 5 minute interval (delayed by GitHub Actions queue) and stores them in Postgres. Runs entirely on GitHub Actions — no server to host.
 
 Stores, per report: `description`, `reported_at`, and any associated `addresses` (with chain) / `domains`.
 

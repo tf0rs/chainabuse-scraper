@@ -41,4 +41,4 @@ class ScraperOffset(Base):
 
     scraper_name = Column(Text, primary_key=True)
     last_report_id = Column(UUID(as_uuid=True))
-    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    updated_at = Column(DateTime(timezone=True))

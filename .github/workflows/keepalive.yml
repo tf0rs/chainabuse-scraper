@@ -1,0 +1,30 @@
+name: keepalive
+
+on:
+  schedule:
+    # Twice a month so an empty commit is pushed between day 40 and day 55 of
+    # inactivity, before GitHub auto-disables scheduled workflows at 60 days.
+    - cron: "0 0 1,15 * *"
+  workflow_dispatch:
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Commit if repo has been inactive for 40+ days
+        run: |
+          last_commit_ts=$(git log -1 --format=%ct)
+          now_ts=$(date +%s)
+          age_days=$(( (now_ts - last_commit_ts) / 86400 ))
+          echo "Last commit was ${age_days} days ago."
+          if [ "$age_days" -ge 40 ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "chore: keep scheduled workflows active"
+            git push
+          else
+            echo "Repo is active (< 40 days); skipping keepalive commit."
+          fi
